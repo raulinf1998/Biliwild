@@ -1,0 +1,13 @@
+services:
+  naturadex:
+    build: .
+    container_name: naturadex
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8000"
+    volumes:
+      - naturadex_data:/data
+    environment:
+      DATA_DIR: /data
+volumes:
+  naturadex_data:
