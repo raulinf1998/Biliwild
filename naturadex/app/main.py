@@ -5,7 +5,7 @@ from fastapi import FastAPI,UploadFile,File,Form,HTTPException
 from fastapi.responses import FileResponse,JSONResponse
 from fastapi.staticfiles import StaticFiles
 DATA=Path(os.getenv("DATA_DIR","/data")); UP=DATA/"uploads"; UP.mkdir(parents=True,exist_ok=True); DB=DATA/"naturadex.sqlite3"
-app=FastAPI(title="NaturaDex")
+app=FastAPI(title="Bilizoo")
 def conn():
  c=sqlite3.connect(DB); c.row_factory=sqlite3.Row; return c
 with conn() as c:
@@ -55,7 +55,7 @@ def delete(sid:int):
 @app.get("/api/export")
 def export():
  with conn() as c: rows=[item(r) for r in c.execute("SELECT * FROM species").fetchall()]
- return JSONResponse(rows,headers={"Content-Disposition":"attachment; filename=naturadex.json"})
+ return JSONResponse(rows,headers={"Content-Disposition":"attachment; filename=bilizoo.json"})
 @app.get("/media/{filename}")
 def media(filename:str):
  p=UP/Path(filename).name
