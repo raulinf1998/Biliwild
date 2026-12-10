@@ -1,0 +1,64 @@
+import os,sqlite3,uuid
+from pathlib import Path
+from typing import Optional,List
+from fastapi import FastAPI,UploadFile,File,Form,HTTPException
+from fastapi.responses import FileResponse,JSONResponse
+from fastapi.staticfiles import StaticFiles
+DATA=Path(os.getenv("DATA_DIR","/data")); UP=DATA/"uploads"; UP.mkdir(parents=True,exist_ok=True); DB=DATA/"naturadex.sqlite3"
+app=FastAPI(title="NaturaDex")
+def conn():
+ c=sqlite3.connect(DB); c.row_factory=sqlite3.Row; return c
+with conn() as c:
+ c.execute("""CREATE TABLE IF NOT EXISTS species(id INTEGER PRIMARY KEY,common_name TEXT NOT NULL,scientific_name TEXT NOT NULL,english_name TEXT DEFAULT '',animal_group TEXT DEFAULT 'Aves',family TEXT DEFAULT '',rarity TEXT DEFAULT 'Por determinar',discovery_date TEXT DEFAULT '',location TEXT DEFAULT '',country TEXT DEFAULT '',region TEXT DEFAULT '',lat REAL,lon REAL,description TEXT DEFAULT '',notes TEXT DEFAULT '',illustration TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+ c.execute("CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,species_id INTEGER NOT NULL,filename TEXT NOT NULL)")
+def item(r):
+ d=dict(r)
+ with conn() as c: d["photos"]=[dict(x) for x in c.execute("SELECT id,filename FROM photos WHERE species_id=?",(d["id"],))]
+ return d
+@app.get("/api/species")
+def all_species():
+ with conn() as c: rows=c.execute("SELECT * FROM species ORDER BY common_name COLLATE NOCASE").fetchall()
+ return [item(r) for r in rows]
+@app.get("/api/stats")
+def stats():
+ with conn() as c:
+  total=c.execute("SELECT COUNT(*) n FROM species").fetchone()["n"]
+  groups=c.execute("SELECT animal_group name,COUNT(*) value FROM species GROUP BY animal_group").fetchall()
+ return {"total":total,"groups":[dict(x) for x in groups]}
+@app.post("/api/species")
+async def add(common_name:str=Form(...),scientific_name:str=Form(...),english_name:str=Form(""),animal_group:str=Form("Aves"),family:str=Form(""),rarity:str=Form("Por determinar"),discovery_date:str=Form(""),location:str=Form(""),country:str=Form(""),region:str=Form(""),lat:Optional[str]=Form(None),lon:Optional[str]=Form(None),description:str=Form(""),notes:str=Form(""),illustration:UploadFile=File(...)):
+ ext=Path(illustration.filename or "image.jpg").suffix.lower()
+ if ext not in [".jpg",".jpeg",".png",".webp"]: raise HTTPException(400,"Formato no admitido (JPG, PNG o WebP)")
+ name=uuid.uuid4().hex+ext; (UP/name).write_bytes(await illustration.read())
+ with conn() as c:
+  cur=c.execute("INSERT INTO species(common_name,scientific_name,english_name,animal_group,family,rarity,discovery_date,location,country,region,lat,lon,description,notes,illustration) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(common_name,scientific_name,english_name,animal_group,family,rarity,discovery_date,location,country,region,float(lat) if lat else None,float(lon) if lon else None,description,notes,name))
+  sid=cur.lastrowid
+ return {"id":sid}
+@app.post("/api/species/{sid}/photos")
+async def photos(sid:int,files:List[UploadFile]=File(...)):
+ with conn() as c:
+  if not c.execute("SELECT id FROM species WHERE id=?",(sid,)).fetchone(): raise HTTPException(404,"No encontrada")
+  for f in files:
+   ext=Path(f.filename or "photo.jpg").suffix.lower()
+   if ext in [".jpg",".jpeg",".png",".webp"]:
+    n=uuid.uuid4().hex+ext; (UP/n).write_bytes(await f.read()); c.execute("INSERT INTO photos(species_id,filename) VALUES(?,?)",(sid,n))
+ return {"ok":True}
+@app.delete("/api/species/{sid}")
+def delete(sid:int):
+ with conn() as c:
+  r=c.execute("SELECT illustration FROM species WHERE id=?",(sid,)).fetchone()
+  if not r: raise HTTPException(404,"No encontrada")
+  ps=c.execute("SELECT filename FROM photos WHERE species_id=?",(sid,)).fetchall()
+  c.execute("DELETE FROM photos WHERE species_id=?",(sid,)); c.execute("DELETE FROM species WHERE id=?",(sid,))
+ for n in [r["illustration"]]+[p["filename"] for p in ps]: (UP/n).unlink(missing_ok=True)
+ return {"ok":True}
+@app.get("/api/export")
+def export():
+ with conn() as c: rows=[item(r) for r in c.execute("SELECT * FROM species").fetchall()]
+ return JSONResponse(rows,headers={"Content-Disposition":"attachment; filename=naturadex.json"})
+@app.get("/media/{filename}")
+def media(filename:str):
+ p=UP/Path(filename).name
+ if not p.exists(): raise HTTPException(404,"Imagen no encontrada")
+ return FileResponse(p)
+app.mount("/",StaticFiles(directory="app/static",html=True),name="static")
