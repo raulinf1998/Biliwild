@@ -1,7 +1,9 @@
+name: bilizoo
+
 services:
-  naturadex:
+  bilizoo:
     build: .
-    container_name: naturadex
+    container_name: bilizoo
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:8000"
@@ -10,4 +12,5 @@ services:
     environment:
       DATA_DIR: /data
 volumes:
+  # Se conserva el nombre anterior para reutilizar los datos existentes.
   naturadex_data:
