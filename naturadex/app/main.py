@@ -30,6 +30,20 @@ def gbif_match(name:str):
  if not name.strip(): raise HTTPException(400,"Indica un nombre científico")
  d=gbif_get("species/match",{"name":name.strip(),"verbose":"false"})
  return {"matchType":d.get("matchType"),"scientificName":d.get("scientificName"),"canonicalName":d.get("canonicalName"),"rank":d.get("rank"),"confidence":d.get("confidence"),"usageKey":d.get("usageKey")}
+@app.get("/api/taxonomy/search")
+def taxonomy_search(q:str):
+ q=q.strip()
+ if len(q)<2: return []
+ rows=gbif_get("species/suggest",{"q":q,"limit":15})
+ return [{"key":x.get("key"),"scientific_name":x.get("scientificName") or x.get("canonicalName") or "","common_name":x.get("vernacularName") or x.get("canonicalName") or x.get("scientificName") or "","rank":x.get("rank",""),"family":x.get("family",""),"kingdom":x.get("kingdom",""),"class":x.get("class",""),"order":x.get("order","")} for x in rows]
+@app.get("/api/taxonomy/{key}")
+def taxonomy_detail(key:int):
+ tax=gbif_get("species/"+str(key),{})
+ names=gbif_get("species/"+str(key)+"/vernacularNames",{})
+ preferred=[x for x in names.get("results",[]) if x.get("language") in ("spa","es")]
+ english=[x for x in names.get("results",[]) if x.get("language")=="eng"]
+ common=(preferred or english or names.get("results",[]))
+ return {"key":key,"scientific_name":tax.get("scientificName") or tax.get("canonicalName",""),"common_name":common[0].get("vernacularName","") if common else tax.get("canonicalName",""),"english_name":english[0].get("vernacularName","") if english else "","family":tax.get("family",""),"kingdom":tax.get("kingdom",""),"class":tax.get("class",""),"rank":tax.get("rank",""),"description":""}
 @app.get("/api/gbif/occurrences")
 def gbif_occurrences(scientific_name:str,country:str="ES"):
  if not scientific_name.strip(): raise HTTPException(400,"Indica un nombre científico")
@@ -97,6 +111,8 @@ async def add(common_name:str=Form(...),scientific_name:str=Form(...),english_na
  if ext not in [".jpg",".jpeg",".png",".webp"]: raise HTTPException(400,"Formato no admitido (JPG, PNG o WebP)")
  name=uuid.uuid4().hex+ext; (UP/name).write_bytes(await illustration.read())
  with conn() as c:
+  duplicate=c.execute("SELECT id,common_name FROM species WHERE lower(scientific_name)=lower(?) OR lower(common_name)=lower(?)",(scientific_name.strip(),common_name.strip())).fetchone()
+  if duplicate: raise HTTPException(409,"Esta especie ya está en tu colección: "+duplicate["common_name"])
   cur=c.execute("INSERT INTO species(common_name,scientific_name,english_name,animal_group,family,rarity,discovery_date,location,country,region,lat,lon,description,notes,illustration) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(common_name,scientific_name,english_name,animal_group,family,rarity,discovery_date,location,country,region,float(lat) if lat else None,float(lon) if lon else None,description,notes,name))
   sid=cur.lastrowid
  return {"id":sid}
