@@ -44,7 +44,7 @@ def gbif_occurrences(scientific_name:str,country:str="ES"):
 @app.get("/api/settings")
 def get_settings():
  with conn() as c: rows={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings")}
- return {"ebird_configured":bool(rows.get("ebird_api_key")),"ebird_region":rows.get("ebird_region","ES-AST")}
+ return {"ebird_configured":bool(rows.get("ebird_api_key")),"ebird_region":rows.get("ebird_region","ES-AS")}
 @app.put("/api/settings")
 def save_settings(payload:dict):
  key=str(payload.get("ebird_api_key","")).strip()
