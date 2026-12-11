@@ -40,9 +40,10 @@ def taxonomy_search(q:str):
 def taxonomy_detail(key:int):
  tax=gbif_get("species/"+str(key),{})
  names=gbif_get("species/"+str(key)+"/vernacularNames",{})
- preferred=[x for x in names.get("results",[]) if x.get("language") in ("spa","es")]
- english=[x for x in names.get("results",[]) if x.get("language")=="eng"]
- common=(preferred or english or names.get("results",[]))
+ name_rows=names if isinstance(names,list) else names.get("results",[])
+ preferred=[x for x in name_rows if x.get("language") in ("spa","es")]
+ english=[x for x in name_rows if x.get("language")=="eng"]
+ common=(preferred or english or name_rows)
  return {"key":key,"scientific_name":tax.get("scientificName") or tax.get("canonicalName",""),"common_name":common[0].get("vernacularName","") if common else tax.get("canonicalName",""),"english_name":english[0].get("vernacularName","") if english else "","family":tax.get("family",""),"kingdom":tax.get("kingdom",""),"class":tax.get("class",""),"rank":tax.get("rank",""),"description":""}
 @app.get("/api/gbif/occurrences")
 def gbif_occurrences(scientific_name:str,country:str="ES"):
