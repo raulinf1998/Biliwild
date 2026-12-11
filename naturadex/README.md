@@ -16,8 +16,8 @@ Abre `http://IP_DEL_LXC:8080`. Los datos y las imágenes se guardan en el volume
 - Consulta de taxonomía y registros de presencia por país/mes mediante la API pública de GBIF.
 
 ## Pendiente de integración
-- eBird: requiere una clave API del usuario.
+- eBird: conexión API v2 disponible desde Ajustes, con clave guardada en SQLite local del servidor; consulta de observaciones recientes por región y búsqueda en taxonomía. Para Asturias usa ES-AS.
 - Rareza automática regional/global: no se asigna todavía; la rareza permanece editable. No se debe confundir el número de registros de GBIF con abundancia o rareza real.
 - Mapas estacionales detallados: la consulta GBIF muestra meses con registros, no un mapa fenológico validado.
-- Sincronización offline de escrituras entre dispositivos: todavía no implementada; los objetivos personales actuales se guardan en el almacenamiento local del navegador.
+- Sincronización offline entre dispositivos y objetivos sincronizados en servidor: todavía pendiente.
 - Autenticación: no incluida. Mantener el acceso limitado a Tailscale.
