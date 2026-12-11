@@ -63,7 +63,7 @@ def get_settings():
 @app.put("/api/settings")
 def save_settings(payload:dict):
  key=str(payload.get("ebird_api_key","")).strip()
- region=str(payload.get("ebird_region","ES-AST")).strip() or "ES-AST"
+ region=str(payload.get("ebird_region","ES-AS")).strip() or "ES-AST"
  if len(key)>200: raise HTTPException(400,"Clave demasiado larga")
  with conn() as c:
   if key: c.execute("INSERT INTO settings(key,value) VALUES('ebird_api_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,))
