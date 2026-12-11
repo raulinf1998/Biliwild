@@ -1,6 +1,9 @@
-import os,sqlite3,uuid
+import os,sqlite3,uuid,json
 from pathlib import Path
 from typing import Optional,List
+from urllib.parse import urlencode
+from urllib.request import Request,urlopen
+from urllib.error import URLError,HTTPError
 from fastapi import FastAPI,UploadFile,File,Form,HTTPException
 from fastapi.responses import FileResponse,JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +18,27 @@ def item(r):
  d=dict(r)
  with conn() as c: d["photos"]=[dict(x) for x in c.execute("SELECT id,filename FROM photos WHERE species_id=?",(d["id"],))]
  return d
+def gbif_get(path,params):
+ url="https://api.gbif.org/v1/"+path+"?"+urlencode(params)
+ req=Request(url,headers={"User-Agent":"Bilizoo/1.0 (personal biodiversity journal)","Accept":"application/json"})
+ try:
+  with urlopen(req,timeout=12) as res: return json.loads(res.read().decode("utf-8"))
+ except (URLError,HTTPError,TimeoutError) as e: raise HTTPException(502,"No se pudo conectar con GBIF") from e
+@app.get("/api/gbif/match")
+def gbif_match(name:str):
+ if not name.strip(): raise HTTPException(400,"Indica un nombre científico")
+ d=gbif_get("species/match",{"name":name.strip(),"verbose":"false"})
+ return {"matchType":d.get("matchType"),"scientificName":d.get("scientificName"),"canonicalName":d.get("canonicalName"),"rank":d.get("rank"),"confidence":d.get("confidence"),"usageKey":d.get("usageKey")}
+@app.get("/api/gbif/occurrences")
+def gbif_occurrences(scientific_name:str,country:str="ES"):
+ if not scientific_name.strip(): raise HTTPException(400,"Indica un nombre científico")
+ d=gbif_get("occurrence/search",{"scientificName":scientific_name.strip(),"country":country,"limit":0,"facet":"month","facetLimit":12})
+ facets=d.get("facets") or []
+ months=[]
+ for facet in facets:
+  if facet.get("field")=="MONTH":
+   months=[{"month":int(x["name"]),"count":x["count"]} for x in facet.get("counts",[]) if str(x.get("name","")).isdigit()]
+ return {"count":d.get("count",0),"months":[x["month"] for x in sorted(months,key=lambda x:x["month"])],"monthly_counts":months,"country":country,"source":"GBIF"}
 @app.get("/api/species")
 def all_species():
  with conn() as c: rows=c.execute("SELECT * FROM species ORDER BY common_name COLLATE NOCASE").fetchall()
