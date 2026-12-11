@@ -82,7 +82,7 @@ def ebird_request(path,params=None):
   raise HTTPException(502,"Error de la API eBird")
  except (URLError,TimeoutError) as e: raise HTTPException(502,"No se pudo conectar con eBird") from e
 @app.get("/api/ebird/recent")
-def ebird_recent(region:str="ES-AST",back:int=30):
+def ebird_recent(region:str="ES-AS",back:int=30):
  return ebird_request("data/obs/"+region+"/recent",{"back":min(max(back,1),30),"includeProvisional":"true"})
 @app.get("/api/ebird/taxonomy")
 def ebird_taxonomy(q:str):
@@ -111,7 +111,7 @@ async def add(common_name:str=Form(...),scientific_name:str=Form(...),english_na
  if ext not in [".jpg",".jpeg",".png",".webp"]: raise HTTPException(400,"Formato no admitido (JPG, PNG o WebP)")
  name=uuid.uuid4().hex+ext; (UP/name).write_bytes(await illustration.read())
  with conn() as c:
-  duplicate=c.execute("SELECT id,common_name FROM species WHERE lower(scientific_name)=lower(?) OR lower(common_name)=lower(?)",(scientific_name.strip(),common_name.strip())).fetchone()
+  duplicate=c.execute("SELECT id,common_name FROM species WHERE lower(scientific_name)=lower(?)",(scientific_name.strip(),)).fetchone()
   if duplicate: raise HTTPException(409,"Esta especie ya está en tu colección: "+duplicate["common_name"])
   cur=c.execute("INSERT INTO species(common_name,scientific_name,english_name,animal_group,family,rarity,discovery_date,location,country,region,lat,lon,description,notes,illustration) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(common_name,scientific_name,english_name,animal_group,family,rarity,discovery_date,location,country,region,float(lat) if lat else None,float(lon) if lon else None,description,notes,name))
   sid=cur.lastrowid
