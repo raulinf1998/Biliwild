@@ -14,6 +14,7 @@ def conn():
 with conn() as c:
  c.execute("""CREATE TABLE IF NOT EXISTS species(id INTEGER PRIMARY KEY,common_name TEXT NOT NULL,scientific_name TEXT NOT NULL,english_name TEXT DEFAULT '',animal_group TEXT DEFAULT 'Aves',family TEXT DEFAULT '',rarity TEXT DEFAULT 'Por determinar',discovery_date TEXT DEFAULT '',location TEXT DEFAULT '',country TEXT DEFAULT '',region TEXT DEFAULT '',lat REAL,lon REAL,description TEXT DEFAULT '',notes TEXT DEFAULT '',illustration TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
  c.execute("CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,species_id INTEGER NOT NULL,filename TEXT NOT NULL)")
+ c.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
 def item(r):
  d=dict(r)
  with conn() as c: d["photos"]=[dict(x) for x in c.execute("SELECT id,filename FROM photos WHERE species_id=?",(d["id"],))]
@@ -39,6 +40,47 @@ def gbif_occurrences(scientific_name:str,country:str="ES"):
   if facet.get("field")=="MONTH":
    months=[{"month":int(x["name"]),"count":x["count"]} for x in facet.get("counts",[]) if str(x.get("name","")).isdigit()]
  return {"count":d.get("count",0),"months":[x["month"] for x in sorted(months,key=lambda x:x["month"])],"monthly_counts":months,"country":country,"source":"GBIF"}
+
+@app.get("/api/settings")
+def get_settings():
+ with conn() as c: rows={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings")}
+ return {"ebird_configured":bool(rows.get("ebird_api_key")),"ebird_region":rows.get("ebird_region","ES-AST")}
+@app.put("/api/settings")
+def save_settings(payload:dict):
+ key=str(payload.get("ebird_api_key","")).strip()
+ region=str(payload.get("ebird_region","ES-AST")).strip() or "ES-AST"
+ if len(key)>200: raise HTTPException(400,"Clave demasiado larga")
+ with conn() as c:
+  if key: c.execute("INSERT INTO settings(key,value) VALUES('ebird_api_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,))
+  elif payload.get("clear_ebird_key"): c.execute("DELETE FROM settings WHERE key='ebird_api_key'")
+  c.execute("INSERT INTO settings(key,value) VALUES('ebird_region',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(region,))
+ return {"ebird_configured":bool(key) or not payload.get("clear_ebird_key"),"ebird_region":region}
+def ebird_request(path,params=None):
+ with conn() as c: row=c.execute("SELECT value FROM settings WHERE key='ebird_api_key'").fetchone()
+ if not row: raise HTTPException(400,"Añade primero tu clave eBird en Ajustes")
+ url="https://api.ebird.org/v2/"+path
+ if params: url+="?"+urlencode(params)
+ req=Request(url,headers={"X-eBirdApiToken":row["value"],"Accept":"application/json","User-Agent":"Bilizoo/1.0"})
+ try:
+  with urlopen(req,timeout=15) as res: return json.loads(res.read().decode("utf-8"))
+ except HTTPError as e:
+  if e.code==403: raise HTTPException(403,"eBird ha rechazado la clave API")
+  raise HTTPException(502,"Error de la API eBird")
+ except (URLError,TimeoutError) as e: raise HTTPException(502,"No se pudo conectar con eBird") from e
+@app.get("/api/ebird/recent")
+def ebird_recent(region:str="ES-AST",back:int=30):
+ return ebird_request("data/obs/"+region+"/recent",{"back":min(max(back,1),30),"includeProvisional":"true"})
+@app.get("/api/ebird/taxonomy")
+def ebird_taxonomy(q:str):
+ rows=ebird_request("ref/taxonomy/ebird",{"fmt":"json","cat":"species"})
+ q=q.lower().strip()
+ return [x for x in rows if q in x.get("comName","").lower() or q in x.get("sciName","").lower()][:30]
+@app.put("/api/species/{sid}")
+async def update_species(sid:int,common_name:str=Form(...),scientific_name:str=Form(...),family:str=Form(""),rarity:str=Form("Por determinar"),discovery_date:str=Form(""),location:str=Form(""),region:str=Form(""),country:str=Form(""),description:str=Form(""),notes:str=Form("")):
+ with conn() as c:
+  cur=c.execute("UPDATE species SET common_name=?,scientific_name=?,family=?,rarity=?,discovery_date=?,location=?,region=?,country=?,description=?,notes=? WHERE id=?",(common_name,scientific_name,family,rarity,discovery_date,location,region,country,description,notes,sid))
+  if cur.rowcount==0: raise HTTPException(404,"No encontrada")
+ return {"ok":True}
 @app.get("/api/species")
 def all_species():
  with conn() as c: rows=c.execute("SELECT * FROM species ORDER BY common_name COLLATE NOCASE").fetchall()
