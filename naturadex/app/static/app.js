@@ -9,3 +9,6 @@ $("#editSpecies").onclick=()=>{if(!activeSpecies)return;let s=activeSpecies;$("#
 $("#cancelEdit").onclick=()=>$("#editdlg").close();
 $("#editForm").onsubmit=async e=>{e.preventDefault();try{let r=await req("/api/species/"+activeSpecies.id,{method:"PUT",body:new FormData(e.target)});$("#editdlg").close();await load();activeSpecies=data.find(x=>x.id===activeSpecies.id);openSpecies(activeSpecies)}catch(x){$("#editError").textContent=x.message}};
 loadSettings();
+
+$("#taxonomySearch").onclick=async()=>{let q=$("#taxonomyQuery").value.trim(),box=$("#taxonomyResults");if(!q)return;box.textContent="Buscando en la taxonomía eBird…";try{let rows=await req("/api/ebird/taxonomy?q="+encodeURIComponent(q));box.innerHTML=rows.map(x=>'<button class="taxonomy-result" data-com="'+esc(x.comName)+'" data-sci="'+esc(x.sciName)+'"><strong>'+esc(x.comName)+'</strong><i>'+esc(x.sciName)+'</i></button>').join("")||"<p>Sin coincidencias.</p>"}catch(e){box.textContent=e.message}};
+$("#taxonomyResults").addEventListener("click",e=>{let b=e.target.closest(".taxonomy-result");if(!b)return;$("#adddlg").showModal();$("#form [name=common_name]").value=b.dataset.com;$("#form [name=scientific_name]").value=b.dataset.sci;});
