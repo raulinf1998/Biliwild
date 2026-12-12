@@ -15,6 +15,7 @@ with conn() as c:
  c.execute("""CREATE TABLE IF NOT EXISTS species(id INTEGER PRIMARY KEY,common_name TEXT NOT NULL,scientific_name TEXT NOT NULL,english_name TEXT DEFAULT '',animal_group TEXT DEFAULT 'Aves',family TEXT DEFAULT '',rarity TEXT DEFAULT 'Por determinar',discovery_date TEXT DEFAULT '',location TEXT DEFAULT '',country TEXT DEFAULT '',region TEXT DEFAULT '',lat REAL,lon REAL,description TEXT DEFAULT '',notes TEXT DEFAULT '',illustration TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
  c.execute("CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,species_id INTEGER NOT NULL,filename TEXT NOT NULL)")
  c.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+ c.execute("CREATE TABLE IF NOT EXISTS goals(id INTEGER PRIMARY KEY,name TEXT NOT NULL,target INTEGER NOT NULL CHECK(target>0),created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
 def item(r):
  d=dict(r)
  with conn() as c: d["photos"]=[dict(x) for x in c.execute("SELECT id,filename FROM photos WHERE species_id=?",(d["id"],))]
@@ -100,6 +101,30 @@ async def update_species(sid:int,common_name:str=Form(...),scientific_name:str=F
 def all_species():
  with conn() as c: rows=c.execute("SELECT * FROM species ORDER BY common_name COLLATE NOCASE").fetchall()
  return [item(r) for r in rows]
+@app.get("/api/goals")
+def get_goals():
+ with conn() as c: return [dict(x) for x in c.execute("SELECT id,name,target,created_at FROM goals ORDER BY id")]
+@app.post("/api/goals")
+def add_goal(payload:dict):
+ name=str(payload.get("name","")).strip()
+ try: target=int(payload.get("target",0))
+ except (TypeError,ValueError): raise HTTPException(400,"La meta debe ser un número")
+ if not name or len(name)>100: raise HTTPException(400,"El nombre debe tener entre 1 y 100 caracteres")
+ if target<1 or target>10000: raise HTTPException(400,"La meta debe estar entre 1 y 10.000")
+ with conn() as c: cur=c.execute("INSERT INTO goals(name,target) VALUES(?,?)",(name,target))
+ return {"id":cur.lastrowid,"name":name,"target":target}
+@app.delete("/api/goals/{gid}")
+def delete_goal(gid:int):
+ with conn() as c:
+  cur=c.execute("DELETE FROM goals WHERE id=?",(gid,))
+  if not cur.rowcount: raise HTTPException(404,"Objetivo no encontrado")
+ return {"ok":True}
+@app.get("/api/album")
+def get_album():
+ with conn() as c:
+  rows=c.execute("SELECT p.id,p.filename,p.species_id,s.common_name,s.scientific_name FROM photos p JOIN species s ON s.id=p.species_id ORDER BY p.id DESC").fetchall()
+  mains=c.execute("SELECT id,illustration,common_name,scientific_name FROM species ORDER BY id DESC").fetchall()
+ return {"photos":[dict(x) for x in rows],"illustrations":[dict(x) for x in mains]}
 @app.get("/api/stats")
 def stats():
  with conn() as c:
