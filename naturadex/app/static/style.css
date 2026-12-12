@@ -74,3 +74,7 @@
 .photo-viewer img{display:block;max-width:90vw;max-height:78vh;object-fit:contain;margin:auto}
 .photo-viewer p{text-align:center;font-size:13px;margin:12px 0 0}
 .photo-viewer-close{position:absolute;right:8px;top:6px;border:0;border-radius:50%;width:36px;height:36px;background:#ffffff25;color:#fff;font-size:26px;cursor:pointer}
+
+.distribution-result{margin-top:12px;padding:12px;border-radius:10px;background:#ffffff16;font-size:12px;line-height:1.6}
+.distribution-result p{margin:4px 0 9px}
+.distribution-result small{display:block;opacity:.72}
