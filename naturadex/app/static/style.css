@@ -64,3 +64,13 @@
 .album-item strong{font:600 14px Manrope}
 .album-item small{font-size:10px;opacity:.75}
 @media(max-width:680px){.album-item img{height:clamp(120px,38vw,165px)}.album-item>div{padding:9px}.album-item strong{font-size:12px}.album-item small{font-size:9px}}
+
+.detail-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:12px}
+.detail-photo{display:block;padding:0;border:1px solid #ffffff55;border-radius:12px;overflow:hidden;background:#9c918a;cursor:zoom-in;aspect-ratio:4/3}
+.detail-photo img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s ease}
+.detail-photo:hover img{transform:scale(1.045)}
+.photo-viewer{position:fixed;inset:0;border:0;padding:52px 20px 20px;background:#201d1bed;color:#fff;max-width:min(96vw,1200px);max-height:96vh;width:max-content;height:max-content;overflow:visible}
+.photo-viewer::backdrop{background:#171513d9}
+.photo-viewer img{display:block;max-width:90vw;max-height:78vh;object-fit:contain;margin:auto}
+.photo-viewer p{text-align:center;font-size:13px;margin:12px 0 0}
+.photo-viewer-close{position:absolute;right:8px;top:6px;border:0;border-radius:50%;width:36px;height:36px;background:#ffffff25;color:#fff;font-size:26px;cursor:pointer}
