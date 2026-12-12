@@ -60,17 +60,20 @@ def gbif_occurrences(scientific_name:str,country:str="ES"):
 @app.get("/api/settings")
 def get_settings():
  with conn() as c: rows={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings")}
- return {"ebird_configured":bool(rows.get("ebird_api_key")),"ebird_region":rows.get("ebird_region","ES-AS")}
+ return {"ebird_configured":bool(rows.get("ebird_api_key")),"ebirdst_configured":bool(rows.get("ebirdst_access_key")),"ebird_region":rows.get("ebird_region","ES-AS")}
 @app.put("/api/settings")
 def save_settings(payload:dict):
  key=str(payload.get("ebird_api_key","")).strip()
+ stkey=str(payload.get("ebirdst_access_key","")).strip()
  region=str(payload.get("ebird_region","ES-AS")).strip() or "ES-AST"
- if len(key)>200: raise HTTPException(400,"Clave demasiado larga")
+ if len(key)>200 or len(stkey)>300: raise HTTPException(400,"Clave demasiado larga")
  with conn() as c:
   if key: c.execute("INSERT INTO settings(key,value) VALUES('ebird_api_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,))
   elif payload.get("clear_ebird_key"): c.execute("DELETE FROM settings WHERE key='ebird_api_key'")
+  if stkey: c.execute("INSERT INTO settings(key,value) VALUES('ebirdst_access_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(stkey,))
+  elif payload.get("clear_ebirdst_key"): c.execute("DELETE FROM settings WHERE key='ebirdst_access_key'")
   c.execute("INSERT INTO settings(key,value) VALUES('ebird_region',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(region,))
- return {"ebird_configured":bool(key) or not payload.get("clear_ebird_key"),"ebird_region":region}
+ return {"ebird_configured":bool(key) or not payload.get("clear_ebird_key"),"ebirdst_configured":bool(stkey) or not payload.get("clear_ebirdst_key"),"ebird_region":region}
 def ebird_request(path,params=None):
  with conn() as c: row=c.execute("SELECT value FROM settings WHERE key='ebird_api_key'").fetchone()
  if not row: raise HTTPException(400,"Añade primero tu clave eBird en Ajustes")
@@ -91,6 +94,26 @@ def ebird_taxonomy(q:str):
  rows=ebird_request("ref/taxonomy/ebird",{"fmt":"json","cat":"species"})
  q=q.lower().strip()
  return [x for x in rows if q in x.get("comName","").lower() or q in x.get("sciName","").lower()][:30]
+
+@app.get("/api/ebirdst/files/{scientific_name:path}")
+def ebirdst_files(scientific_name:str,version:int=2023):
+ if version not in (2023,): raise HTTPException(400,"Versión de Status disponible: 2023")
+ with conn() as c: row=c.execute("SELECT value FROM settings WHERE key='ebirdst_access_key'").fetchone()
+ if not row: raise HTTPException(400,"Configura primero la clave de eBird Status and Trends en Ajustes")
+ tax=ebird_request("ref/taxonomy/ebird",{"fmt":"json","cat":"species","locale":"es"})
+ q=scientific_name.strip().casefold()
+ matches=[x for x in tax if str(x.get("sciName","")).casefold()==q]
+ if not matches: raise HTTPException(404,"No se encontró un código eBird para esta especie")
+ code=matches[0].get("speciesCode")
+ url="https://st-download.ebird.org/v1/list-obj/"+str(version)+"/"+code+"?key="+row["value"]
+ req=Request(url,headers={"Accept":"application/json","User-Agent":"Bilizoo/1.0"})
+ try:
+  with urlopen(req,timeout=20) as res: files=json.loads(res.read().decode("utf-8"))
+ except HTTPError as e: raise HTTPException(502,"eBird Status and Trends no ha aceptado la clave o la consulta") from e
+ except (URLError,TimeoutError,ValueError) as e: raise HTTPException(502,"No se pudo consultar eBird Status and Trends") from e
+ selected=[x for x in files if "/weekly/" in x and ("occurrence_median_3km" in x or "abundance_median_3km" in x)]
+ return {"species_code":code,"version":version,"files":selected,"source":"eBird Status and Trends","resolution":"3 km","weeks":len([x for x in selected if "occurrence_median_3km" in x])}
+
 @app.put("/api/species/{sid}")
 async def update_species(sid:int,common_name:str=Form(...),scientific_name:str=Form(...),family:str=Form(""),rarity:str=Form("Por determinar"),discovery_date:str=Form(""),location:str=Form(""),region:str=Form(""),country:str=Form(""),description:str=Form(""),notes:str=Form("")):
  with conn() as c:
